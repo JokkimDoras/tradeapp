@@ -5,13 +5,19 @@ interface ConfirmModalPropType {
   title: string;
   description: ReactNode;
   loading?: boolean;
-  onDelete: (e?: any) => Promise<void>;
+  onDelete: (e?: any) => Promise<void> | void;
   onClose: () => void;
-  type?: 'DELETE' | "LOGOUT"
+  type?: 'DELETE' | "LOGOUT" | "UNSAVED"
 
 }
 
 function ConfirmModal({ title, description, loading, onDelete, onClose, type }: ConfirmModalPropType) {
+
+  const buttonLabel =
+    type === "DELETE" ? "Delete" :
+      type === "LOGOUT" ? "Logout" :
+        "Leave";
+
   return (
     <div onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200 cursor-pointer font-sans antialiased selection:bg-zinc-800 selection:text-white" >
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-[400px] bg-black border border-zinc-900 rounded-lg overflow-hidden shadow-2xl shadow-black animate-in zoom-in-95 duration-200 cursor-default">
@@ -42,12 +48,9 @@ function ConfirmModal({ title, description, loading, onDelete, onClose, type }: 
             {loading ? (
               <span className="flex items-center gap-2">
                 <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                {type === 'DELETE' ? "Delete" : 'Logout'
-                }
+                {buttonLabel}
               </span>
-            ) :
-              type === 'DELETE' ? "Delete" : 'Logout'
-            }
+            ) : buttonLabel}
           </button>
         </div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSidebar } from "@hooks/useSidebar";
 import AssetSelectionPanel from "./AssetSelectionPanel";
 import PricingPanel from "./PricingPanel";
@@ -13,6 +13,7 @@ import { FiCamera, FiMenu, FiX } from "react-icons/fi";
 import type { responseScreenshotData } from "../../types/screenshot.types";
 import type { TradeDetails } from "../../types/trade.types";
 import ConfirmModal from "../ui/ConfirmModal";
+import useUnSavedChangeGuard from "@hooks/useUnSavedChangeGuard";
 
 type TradeType = "buy" | "sell";
 type TradeStatus = "open" | "closed";
@@ -30,13 +31,15 @@ export default function AddTrade({ setIsOpen, editData }: AddTradeProps) {
   const [previews, setPreviews] = useState<any[]>([]);
   const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
   const [scrrenShot, setScreenShot] = useState<responseScreenshotData[] | []>([])
-  const [deleteModal,setDeleteModal] = useState(false);
-  const [imageDeleteDetails,setImageDeleteDetails] = useState<any>(null)
-  const [imageDeleteLoading,setImageDeleteLoading] = useState(false)
+  const [deleteModal, setDeleteModal] = useState(false);
+  const [imageDeleteDetails, setImageDeleteDetails] = useState<any>(null)
+  const [imageDeleteLoading, setImageDeleteLoading] = useState(false)
+  const [isDirty, setIsDirty] = useState(false)
   const { toggleSidebar } = useSidebar();
   const { user } = useUser();
   const { addTrade, updateTrade } = useTrade();
-  const { uploadScreenshots,deleteScreenshot, fetchScreenshots } = useScreenshot();
+  const { uploadScreenshots, deleteScreenshot, fetchScreenshots } = useScreenshot();
+  const { isBlocked, proceed, reset } = useUnSavedChangeGuard({ isDirty })
   const { id } = useParams()
   const [formData, setFormData] = useState<TradeDetails>({
     id: editData?.id || undefined,
@@ -63,11 +66,25 @@ export default function AddTrade({ setIsOpen, editData }: AddTradeProps) {
   });
 
 
+  const initialFormData = useRef(formData);
+
+  useEffect(() => {
+
+  }, [])
+  useEffect(() => {
+
+    const hasChanged =
+      JSON.stringify(formData) !== JSON.stringify(initialFormData.current);
+
+    setIsDirty(hasChanged);
+
+
+  }, [formData])
 
 
   useEffect(() => {
     const getStoredScreenshot = async () => {
-      const res:any = await fetchScreenshots(formData?.id)
+      const res: any = await fetchScreenshots(formData?.id)
       setScreenShot(res)
     }
     getStoredScreenshot()
@@ -207,19 +224,19 @@ export default function AddTrade({ setIsOpen, editData }: AddTradeProps) {
       setLoading(true);
 
       if (editData && editData.id) {
-        let trade:TradeDetails | null = null;
+        let trade: TradeDetails | null = null;
         if (typeof updateTrade === "function") {
-        trade =  await updateTrade(editData.id, payload);
+          trade = await updateTrade(editData.id, payload);
           toast.success("Updated Succesfully");
         } else {
           console.warn("updateTrade method not found in hook registry.");
         }
-        if(images.length>0){
+        if (images.length > 0) {
           const imageData = new FormData();
           images.forEach((img) => {
-            imageData.append('screenshots',img)
+            imageData.append('screenshots', img)
           })
-          await submitImage(trade?.id,imageData)
+          await submitImage(trade?.id, imageData)
         }
       } else {
         // if the editData or editData.id is not true it will run the addTrade -> like it will run the new trade
@@ -246,18 +263,18 @@ export default function AddTrade({ setIsOpen, editData }: AddTradeProps) {
     }
   };
 
-  const handleDeleteScreenshot = async(img:responseScreenshotData) => {
-    try{
+  const handleDeleteScreenshot = async (img: responseScreenshotData) => {
+    try {
       setImageDeleteLoading(true)
       await deleteScreenshot(img)
-      const fil = [...scrrenShot].filter((s) => s.id !==img.id)
+      const fil = [...scrrenShot].filter((s) => s.id !== img.id)
       setScreenShot(fil)
       setDeleteModal(false)
       setImageDeleteDetails(null)
       toast.success('ScreenShot delete Succesfully')
-    }catch(err){
-       toast.error('Failed to delete')
-    }finally{
+    } catch (err) {
+      toast.error('Failed to delete')
+    } finally {
       setImageDeleteLoading(false)
     }
   }
@@ -280,196 +297,208 @@ export default function AddTrade({ setIsOpen, editData }: AddTradeProps) {
   }, [])
 
 
-  if(deleteModal) {
- return <ConfirmModal type="DELETE" loading={imageDeleteLoading}  title="Delete Screenshot" description='This will permantely delete the screenshote of your Trade' onClose={() => setDeleteModal(false)} onDelete={() =>handleDeleteScreenshot(imageDeleteDetails)}/>
+  if (deleteModal) {
+    return <ConfirmModal type="DELETE" loading={imageDeleteLoading} title="Delete Screenshot" description='This will permantely delete the screenshote of your Trade' onClose={() => setDeleteModal(false)} onDelete={() => handleDeleteScreenshot(imageDeleteDetails)} />
   }
   return (
-    <div className="flex flex-col flex-1 min-h-screen bg-black text-zinc-100 font-sans antialiased selection:bg-zinc-800 selection:text-white">
-      {/* Header */}
-      <header className="h-16 border-b border-zinc-900 flex items-center justify-between px-6 sm:px-8 shrink-0 bg-black/90 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={toggleSidebar}
-            type="button"
-            className="w-9 h-9 flex items-center justify-center rounded-md border border-zinc-800 bg-zinc-950 hover:border-zinc-700 hover:bg-zinc-900 text-zinc-400 hover:text-zinc-100 transition-all cursor-pointer"
-          >
-            <FiMenu size={16} />
-          </button>
-          <div className="flex items-center gap-2 text-[11px] font-mono font-semibold tracking-[0.16em] text-zinc-500">
-            <span>EXECUTION_TERMINAL //</span>
-          </div>
-        </div>
-      </header>
+    <>
+      {isBlocked && (
+        <ConfirmModal
+          type="UNSAVED"
+          title="Unsaved Changes"
+          description="You have unsaved changes. Are you sure you want to leave this page?"
+          onClose={reset}
+          onDelete={() => proceed()}
+        />)
+      }
 
-      {/* Main Scrollable Canvas */}
-      <div className="w-full flex-1 px-5 py-8 sm:px-8 sm:py-10 flex flex-col items-center overflow-y-auto">
-        <div className="w-full max-w-6xl flex flex-col gap-7">
-
-          {/* Title Block & Upload Button Row */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-zinc-900 pb-6">
-            <div className="flex flex-col gap-2">
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-600">Execution registry</p>
-              <h1 className="text-2xl font-semibold text-zinc-50 tracking-tight">
-                {editData ? "Modify Trade" : "New Trade"}
-              </h1>
-              <p className="text-sm text-zinc-500 font-normal max-w-xl">
-                {editData
-                  ? "Update parameters for this specific system configuration data stream node."
-                  : "Commit an active or closed ledger sequence to secure vault database analytics."}
-              </p>
+      <div className="flex flex-col flex-1 min-h-screen bg-black text-zinc-100 font-sans antialiased selection:bg-zinc-800 selection:text-white">
+        {/* Header */}
+        <header className="h-16 border-b border-zinc-900 flex items-center justify-between px-6 sm:px-8 shrink-0 bg-black/90 backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={toggleSidebar}
+              type="button"
+              className="w-9 h-9 flex items-center justify-center rounded-md border border-zinc-800 bg-zinc-950 hover:border-zinc-700 hover:bg-zinc-900 text-zinc-400 hover:text-zinc-100 transition-all cursor-pointer"
+            >
+              <FiMenu size={16} />
+            </button>
+            <div className="flex items-center gap-2 text-[11px] font-mono font-semibold tracking-[0.16em] text-zinc-500">
+              <span>EXECUTION_TERMINAL //</span>
             </div>
-
-            <label className="flex items-center gap-2 px-3 py-2 bg-zinc-950 hover:bg-zinc-900 text-zinc-300 text-[11px] font-mono font-semibold uppercase tracking-wider rounded-md border border-zinc-800 hover:border-zinc-700 cursor-pointer transition-all shrink-0 shadow-sm self-start sm:self-auto">
-              <FiCamera className="h-3.5 w-3.5 text-zinc-500" />
-              <span>Add Screenshot</span>
-              <input
-                type="file"
-                className="hidden"
-                onChange={(e) => handleImage(e)}
-              />
-            </label>
           </div>
+        </header>
 
-          {/* Master Workspace Form Container */}
-          <form onSubmit={handleSubmit} className="w-full flex flex-col gap-6">
+        {/* Main Scrollable Canvas */}
+        <div className="w-full flex-1 px-5 py-8 sm:px-8 sm:py-10 flex flex-col items-center overflow-y-auto">
+          <div className="w-full max-w-6xl flex flex-col gap-7">
 
-            {/* Section: Configuration Panels Grid Layout */}
-            <div className="grid grid-cols-1 gap-5 items-start md:grid-cols-3">
-              <AssetSelectionPanel
-                editData={editData}
-                tradeType={formData.trade_type}
-                status={formData.status}
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                isDropdownOpen={isDropdownOpen}
-                setIsDropdownOpen={setIsDropdownOpen}
-                setFormData={setFormData}
-                setType={setType}
-                setStatus={setStatus}
-                isthatSell={isThatSell}
-              />
-
-              <PricingPanel formData={formData} handleChange={handleChange} />
-
-              <RiskConfigurationPanel
-                setFormData={setFormData}
-                formData={formData}
-                handleChange={handleChange}
-              />
-            </div>
-
-            {/* Section: Image Previews Grid Layout (Only renders if active) */}
-            {(scrrenShot.length > 0  || previews.length > 0) && (
-              <div className="w-full bg-zinc-950/60 border border-zinc-900 rounded-xl p-5 flex flex-col gap-4 shadow-sm">
-                <span className="text-[10px] font-mono font-semibold tracking-[0.16em] text-zinc-500 uppercase">
-                  Attached Media Nodes
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  {scrrenShot.map((img, index) => (
-                    <div
-                      key={`existing-${index}`}
-                      className="relative group border border-zinc-900 rounded-md bg-[#050505] p-2 aspect-video flex items-center justify-center overflow-hidden"
-                    >
-                      <button
-                      onClick={() => {
-                        setImageDeleteDetails(img)
-                        setDeleteModal(true)
-                      }}
-                        type="button"
-                        className="absolute top-2 right-2 z-10 p-1 bg-black/80 border border-zinc-800 rounded text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity duration-150 cursor-pointer"
-                      >
-                        <IoCloseCircle size={16} />
-                      </button>
-
-                      <img
-                        onClick={() => handleFullScreen(img.public_url)}
-                        src={img?.public_url}
-                        alt={`screenshot-${index}`}
-                        className="max-w-full max-h-full object-contain rounded-sm"
-                      />
-                    </div>
-
-))}
-
-
-                  {previews.map((img, index) => (
-                    <div key={index} className="relative group border border-zinc-900 rounded-md bg-[#050505] p-2 aspect-video flex items-center justify-center overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteLocalImage(index)}
-                        className="absolute top-2 right-2 z-10 p-1 bg-black/80 border border-zinc-800 rounded text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity duration-150 cursor-pointer"
-                      >
-                        <IoCloseCircle size={16} />
-                      </button>
-                      <img onClick={() => handleFullScreen(img)} src={img} alt={`preview-${index}`} className="max-w-full max-h-full object-contain rounded-sm" />
-                    </div>
-                  ))}
-                </div>
-                {fullScreenImage && (
-                  <div
-                    className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 transition-all duration-300"
-                    onClick={() => setFullScreenImage(null)}
-                  >
-                    <button
-                      className="absolute top-6 right-6 text-zinc-400 hover:text-white transition-colors"
-                      onClick={() => setFullScreenImage(null)}
-                    >
-                      <FiX size={24} />
-                    </button>
-
-                    {/* Full Screen Image */}
-                    <img
-                      src={fullScreenImage}
-                      alt="Full Screen Evidence"
-                      className="max-w-full max-h-[90vh] object-contain rounded-md shadow-2xl border border-zinc-800"
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                  </div>
-                )}
+            {/* Title Block & Upload Button Row */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-zinc-900 pb-6">
+              <div className="flex flex-col gap-2">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-600">Execution registry</p>
+                <h1 className="text-2xl font-semibold text-zinc-50 tracking-tight">
+                  {editData ? "Modify Trade" : "New Trade"}
+                </h1>
+                <p className="text-sm text-zinc-500 font-normal max-w-xl">
+                  {editData
+                    ? "Update parameters for this specific system configuration data stream node."
+                    : "Commit an active or closed ledger sequence to secure vault database analytics."}
+                </p>
               </div>
-            )}
 
-            {/* Section: Commentary Node Block */}
-            <div className="w-full bg-zinc-950/60 border border-zinc-900 rounded-xl p-5 flex flex-col gap-4 shadow-sm">
-              <div className="flex flex-col gap-1.5">
-                <label className="font-mono text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
-                  Post-Execution Commentary
-                </label>
-                <textarea
-                  name="notes"
-                  rows={3}
-                  placeholder="Log internal psychological drivers, structural constraints..."
-                  value={formData.notes}
-                  onChange={handleChange}
-                  className="w-full rounded-md border border-zinc-800 bg-black p-3.5 text-[13px] font-mono leading-relaxed text-zinc-100 shadow-sm outline-none transition-all placeholder:text-zinc-700 hover:border-zinc-700 focus:border-zinc-500 focus:ring-2 focus:ring-zinc-800/70 resize-none"
+              <label className="flex items-center gap-2 px-3 py-2 bg-zinc-950 hover:bg-zinc-900 text-zinc-300 text-[11px] font-mono font-semibold uppercase tracking-wider rounded-md border border-zinc-800 hover:border-zinc-700 cursor-pointer transition-all shrink-0 shadow-sm self-start sm:self-auto">
+                <FiCamera className="h-3.5 w-3.5 text-zinc-500" />
+                <span>Add Screenshot</span>
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => handleImage(e)}
+                />
+              </label>
+            </div>
+
+            {/* Master Workspace Form Container */}
+            <form onSubmit={handleSubmit} className="w-full flex flex-col gap-6">
+
+              {/* Section: Configuration Panels Grid Layout */}
+              <div className="grid grid-cols-1 gap-5 items-start md:grid-cols-3">
+                <AssetSelectionPanel
+                  editData={editData}
+                  tradeType={formData.trade_type}
+                  status={formData.status}
+                  searchQuery={searchQuery}
+                  setSearchQuery={setSearchQuery}
+                  isDropdownOpen={isDropdownOpen}
+                  setIsDropdownOpen={setIsDropdownOpen}
+                  setFormData={setFormData}
+                  setType={setType}
+                  setStatus={setStatus}
+                  isthatSell={isThatSell}
+                />
+
+                <PricingPanel formData={formData} handleChange={handleChange} />
+
+                <RiskConfigurationPanel
+                  setFormData={setFormData}
+                  formData={formData}
+                  handleChange={handleChange}
                 />
               </div>
-            </div>
 
-            {/* Section: Premium Footer Controls */}
-            <div className="w-full bg-zinc-950/60 border border-zinc-900 rounded-xl px-5 py-3.5 flex items-center justify-between text-xs font-mono font-medium text-zinc-500 shadow-sm">
-              <span className="text-[10px] uppercase tracking-widest text-zinc-600">Terminal Registry Stream Node</span>
-              <div className="flex items-center gap-4">
-                <button
-                  type="button"
-                  onClick={handleCancel}
-                  className="text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="bg-zinc-100 text-black hover:bg-white disabled:bg-zinc-900 disabled:text-zinc-600 font-sans font-semibold text-xs px-4 py-2.5 rounded-md transition-colors cursor-pointer shadow-sm"
-                >
-                  {loading ? "Vaulting Core..." : editData ? "Save Changes" : "Commit"}
-                </button>
+              {/* Section: Image Previews Grid Layout (Only renders if active) */}
+              {(scrrenShot.length > 0 || previews.length > 0) && (
+                <div className="w-full bg-zinc-950/60 border border-zinc-900 rounded-xl p-5 flex flex-col gap-4 shadow-sm">
+                  <span className="text-[10px] font-mono font-semibold tracking-[0.16em] text-zinc-500 uppercase">
+                    Attached Media Nodes
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    {scrrenShot.map((img, index) => (
+                      <div
+                        key={`existing-${index}`}
+                        className="relative group border border-zinc-900 rounded-md bg-[#050505] p-2 aspect-video flex items-center justify-center overflow-hidden"
+                      >
+                        <button
+                          onClick={() => {
+                            setImageDeleteDetails(img)
+                            setDeleteModal(true)
+                          }}
+                          type="button"
+                          className="absolute top-2 right-2 z-10 p-1 bg-black/80 border border-zinc-800 rounded text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity duration-150 cursor-pointer"
+                        >
+                          <IoCloseCircle size={16} />
+                        </button>
+
+                        <img
+                          onClick={() => handleFullScreen(img.public_url)}
+                          src={img?.public_url}
+                          alt={`screenshot-${index}`}
+                          className="max-w-full max-h-full object-contain rounded-sm"
+                        />
+                      </div>
+
+                    ))}
+
+
+                    {previews.map((img, index) => (
+                      <div key={index} className="relative group border border-zinc-900 rounded-md bg-[#050505] p-2 aspect-video flex items-center justify-center overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLocalImage(index)}
+                          className="absolute top-2 right-2 z-10 p-1 bg-black/80 border border-zinc-800 rounded text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity duration-150 cursor-pointer"
+                        >
+                          <IoCloseCircle size={16} />
+                        </button>
+                        <img onClick={() => handleFullScreen(img)} src={img} alt={`preview-${index}`} className="max-w-full max-h-full object-contain rounded-sm" />
+                      </div>
+                    ))}
+                  </div>
+                  {fullScreenImage && (
+                    <div
+                      className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 transition-all duration-300"
+                      onClick={() => setFullScreenImage(null)}
+                    >
+                      <button
+                        className="absolute top-6 right-6 text-zinc-400 hover:text-white transition-colors"
+                        onClick={() => setFullScreenImage(null)}
+                      >
+                        <FiX size={24} />
+                      </button>
+
+                      {/* Full Screen Image */}
+                      <img
+                        src={fullScreenImage}
+                        alt="Full Screen Evidence"
+                        className="max-w-full max-h-[90vh] object-contain rounded-md shadow-2xl border border-zinc-800"
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Section: Commentary Node Block */}
+              <div className="w-full bg-zinc-950/60 border border-zinc-900 rounded-xl p-5 flex flex-col gap-4 shadow-sm">
+                <div className="flex flex-col gap-1.5">
+                  <label className="font-mono text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                    Post-Execution Commentary
+                  </label>
+                  <textarea
+                    name="notes"
+                    rows={3}
+                    placeholder="Log internal psychological drivers, structural constraints..."
+                    value={formData.notes}
+                    onChange={handleChange}
+                    className="w-full rounded-md border border-zinc-800 bg-black p-3.5 text-[13px] font-mono leading-relaxed text-zinc-100 shadow-sm outline-none transition-all placeholder:text-zinc-700 hover:border-zinc-700 focus:border-zinc-500 focus:ring-2 focus:ring-zinc-800/70 resize-none"
+                  />
+                </div>
               </div>
-            </div>
 
-          </form>
+              {/* Section: Premium Footer Controls */}
+              <div className="w-full bg-zinc-950/60 border border-zinc-900 rounded-xl px-5 py-3.5 flex items-center justify-between text-xs font-mono font-medium text-zinc-500 shadow-sm">
+                <span className="text-[10px] uppercase tracking-widest text-zinc-600">Terminal Registry Stream Node</span>
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={handleCancel}
+                    className="text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="bg-zinc-100 text-black hover:bg-white disabled:bg-zinc-900 disabled:text-zinc-600 font-sans font-semibold text-xs px-4 py-2.5 rounded-md transition-colors cursor-pointer shadow-sm"
+                  >
+                    {loading ? "Vaulting Core..." : editData ? "Save Changes" : "Commit"}
+                  </button>
+                </div>
+              </div>
+
+            </form>
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
